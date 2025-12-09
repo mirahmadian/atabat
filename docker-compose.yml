@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:14-alpine
+    container_name: atabat_postgres
+    environment:
+      POSTGRES_USER: atabat_user
+      POSTGRES_PASSWORD: atabat_secure_pass
+      POSTGRES_DB: atabat_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atabat_user -d atabat_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Flask Application
+  web:
+    build: .
+    container_name: atabat_web
+    environment:
+      DATABASE_URL: postgresql://atabat_user:atabat_secure_pass@db:5432/atabat_db
+      BOT_API_TOKEN: ${BOT_API_TOKEN:-6616020:CAwP1U9uX7ibGLXM17Cb9BztVy97pZUUXnDWvIjX}
+      PORT: 10000
+    ports:
+      - "10000:10000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "
+        echo 'Waiting for database...' &&
+        sleep 5 &&
+        echo 'Initializing database...' &&
+        python init_db.py &&
+        echo 'Starting application...' &&
+        gunicorn -b 0.0.0.0:10000 -w 4 main:app
+      "
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
